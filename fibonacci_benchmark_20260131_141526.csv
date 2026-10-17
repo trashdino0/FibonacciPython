@@ -1,0 +1,26 @@
+Fibonacci Benchmark Results
+Timestamp,20260131_141526
+Single n Value,10000000
+
+Single Benchmark Results (n=10000000)
+Method,Time (s),Memory (MB)
+gmpy2 (FFT/C-Level),0.054903,1.75
+Lucas Method,1.549504,1.32
+Fast Doubling (Iter),2.183395,0.45
+Fast Doubling (Recur),2.179237,1.46
+Matrix Exponentiation,19.476624,2.05
+Refined Fast Doubling,2.199222,0.00
+Internet Recursive,2.215022,1.03
+Field Extension,7.111930,1.51
+NumPy Matrix,19.575439,1.83
+Squaring Optimized,2.272003,0.07
+Karatsuba Optimized,2.260420,0.78
+Divided Lucas,1.616913,0.88
+
+Scaling Benchmark Results
+n Value,gmpy2 (FFT/C-Level),Lucas Method,Fast Doubling (Iter),Fast Doubling (Recur),Refined Fast Doubling,Internet Recursive,Field Extension,Squaring Optimized,Karatsuba Optimized,Divided Lucas
+1,0.047246,0.041747,0.046559,0.054304,0.041804,0.039648,0.047925,0.040906,0.036124,0.038654
+
+Memory Usage Across Scaling
+n Value,gmpy2 (FFT/C-Level),Lucas Method,Fast Doubling (Iter),Fast Doubling (Recur),Refined Fast Doubling,Internet Recursive,Field Extension,Squaring Optimized,Karatsuba Optimized,Divided Lucas
+1,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00

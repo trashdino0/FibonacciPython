@@ -1,0 +1,10 @@
+func,time,success,digits,exception
+fib,,False,,no result
+fibonacci,,False,,no result
+fib_iter,,False,,no result
+fib_memo,,False,,no result
+fib_matrix,,False,,no result
+fib_binet,,False,,no result
+fib_tail,,False,,no result
+fib_dp,,False,,no result
+fib_yt,,False,,no result
