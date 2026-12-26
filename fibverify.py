@@ -90,7 +90,6 @@ def verify_fib_file_comprehensive(file_path, n):
         print("\nVERIFICATION FAILED: The file metrics or values do not match.")
 
 
-# --- User Input Section ---
 if __name__ == "__main__":
     # Ask the user for the file name
     filename = input("Enter the path to the text file (e.g., fib.txt): ").strip()

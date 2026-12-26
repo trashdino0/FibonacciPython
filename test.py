@@ -5,7 +5,6 @@ import time
 sys.set_int_max_str_digits(30000)
 sys.setrecursionlimit(110000)
 
-# --- YOUR ORIGINAL METHODS ---
 
 # def fib(n: int) -> int:
 #     if n <= 1: return n
@@ -89,7 +88,6 @@ def fib_yt(n: int) -> int:
     return fib_pair(n)[0]
 
 
-# --- BENCHMARK RUNNER ---
 
 N = 10_000_000
 methods = [

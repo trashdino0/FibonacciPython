@@ -1,6 +1,9 @@
 import csv
+import gc
+import statistics
 import sys
 import time
+from contextlib import contextmanager
 from datetime import datetime
 
 import matplotlib.pyplot as plt
@@ -13,7 +16,6 @@ try:
 except ImportError:
     HAS_PSUTIL = False
 
-# Attempt to load gmpy2 (The FFT-powered King)
 try:
     import gmpy2  # type: ignore
 
@@ -21,14 +23,10 @@ try:
 except ImportError:
     HAS_GMPY2 = False
 
-import gc
-import statistics
-from contextlib import contextmanager
-
 
 @contextmanager
 def temporary_recursion_limit(limit):
-    """Context manager to temporarily increase recursion limit."""
+    """Temporarily raise the recursion limit."""
     old_limit = sys.getrecursionlimit()
     try:
         sys.setrecursionlimit(max(old_limit, limit))
@@ -38,22 +36,13 @@ def temporary_recursion_limit(limit):
 
 
 def validate_fibonacci_input(n):
-    """Validate input for Fibonacci functions.
-
-    Args:
-        n: The index to compute.
-
-    Raises:
-        TypeError: If n is not an integer.
-        ValueError: If n is negative.
-    """
+    """Raise TypeError for non-integers and ValueError for negative n."""
     if not isinstance(n, int):
         raise TypeError(f"n must be an integer, got {type(n).__name__}")
     if n < 0:
         raise ValueError(f"n must be non-negative, got {n}")
 
 
-# Memory tracking utility
 def get_memory_usage():
     """Get current memory usage in MB."""
     if HAS_PSUTIL:
@@ -62,46 +51,24 @@ def get_memory_usage():
 
 
 def measure_memory(func, *args, **kwargs):
-    """Measure memory usage of a function call.
-
-    Uses garbage collection before and after measurement to get stable readings.
-    Clamps negative values (from GC cleanup) to zero.
-    """
+    """Call func and return (result, memory_before_mb, memory_used_mb)."""
     if not HAS_PSUTIL:
         return func(*args, **kwargs), None, None
 
-    # Force garbage collection for stable baseline
     gc.collect()
     mem_before = get_memory_usage()
 
     result = func(*args, **kwargs)
 
-    # Force garbage collection after to get stable reading
     gc.collect()
     mem_after = get_memory_usage()
 
-    # Clamp to zero to eliminate false negatives from GC
     mem_used = max(0, mem_after - mem_before)
     return result, mem_before, mem_used
 
 
-# 1. FAST DOUBLING (Iterative)
 def fib_fast_doubling_iter(n):
-    """Compute Fibonacci number using fast doubling (iterative).
-
-    Uses binary representation and fast doubling identities:
-    - F(2k) = a * (2b - a)
-    - F(2k+1) = a^2 + b^2
-
-    Args:
-        n: The Fibonacci index.
-
-    Returns:
-        The n-th Fibonacci number.
-
-    Time Complexity: O(log n * M(log n)) where M is big-int multiplication.
-    Space Complexity: O(log n) for the result.
-    """
+    """Return the n-th Fibonacci number via iterative fast doubling."""
     validate_fibonacci_input(n)
     if n == 0:
         return 0
@@ -118,24 +85,8 @@ def fib_fast_doubling_iter(n):
     return a
 
 
-# 2. LUCAS METHOD (The current Pure-Python speed leader)
 def fib_lucas_method(n):
-    """Compute Fibonacci number using Lucas sequence method.
-
-    Combines Fibonacci and Lucas numbers for efficient computation.
-    Uses identities:
-    - F(2k) = F(k) * L(k)
-    - L(2k) = L(k)^2 - 2*(-1)^k
-
-    Args:
-        n: The Fibonacci index.
-
-    Returns:
-        The n-th Fibonacci number.
-
-    Time Complexity: O(log n * M(log n)) where M is big-int multiplication.
-    Space Complexity: O(log^2 n) for recursion stack.
-    """
+    """Return the n-th Fibonacci number via Lucas sequences."""
     validate_fibonacci_input(n)
 
     def _fib_lucas(k):
@@ -151,25 +102,11 @@ def fib_lucas_method(n):
     return _fib_lucas(n)[0]
 
 
-# 3. MATRIX EXPONENTIATION
 def fib_matrix_exponentiation(n):
-    """Compute Fibonacci number using matrix exponentiation.
-
-    Uses the identity: [[1,1],[1,0]]^n = [[F(n+1),F(n)],[F(n),F(n-1)]]
-
-    Args:
-        n: The Fibonacci index.
-
-    Returns:
-        The n-th Fibonacci number.
-
-    Time Complexity: O(log n * M(log n)) where M is big-int multiplication.
-    Space Complexity: O(log n) for recursion/iteration.
-    """
+    """Return the n-th Fibonacci number via matrix exponentiation."""
     validate_fibonacci_input(n)
 
     def mul_2x2(A, B):
-        """Optimized 2x2 matrix multiplication (7 ops instead of 27)."""
         return [
             [
                 A[0][0] * B[0][0] + A[0][1] * B[1][0],
@@ -195,19 +132,8 @@ def fib_matrix_exponentiation(n):
     return power([[1, 1], [1, 0]], n - 1)[0][0]
 
 
-# 4. OPTIMIZED RECURSIVE DOUBLING
 def fib_optimized_doubling(n):
-    """Compute Fibonacci pair (F(n), F(n+1)) using recursive doubling.
-
-    Args:
-        n: The Fibonacci index.
-
-    Returns:
-        Tuple (F(n), F(n+1)).
-
-    Time Complexity: O(log n * M(log n)) where M is big-int multiplication.
-    Space Complexity: O(log^2 n) for recursion stack.
-    """
+    """Return (F(n), F(n+1)) via recursive fast doubling."""
     validate_fibonacci_input(n)
 
     with temporary_recursion_limit(n.bit_length() + 50):
@@ -226,69 +152,33 @@ def fib_optimized_doubling(n):
 
 
 def fib_fast_doubling_refined(n):
-    """Compute Fibonacci number using refined fast doubling (iterative).
-
-    Optimized iterative version:
-    1. Uses bit-length iteration instead of recursion (avoids stack overhead).
-    2. Caches intermediate products to minimize big-int multiplications.
-    3. Processes binary representation for efficiency.
-
-    Args:
-        n: The Fibonacci index.
-
-    Returns:
-        The n-th Fibonacci number.
-
-    Time Complexity: O(log n * M(log n)) where M is big-int multiplication.
-    Space Complexity: O(log n) for the result.
-    """
+    """Return the n-th Fibonacci number via iterative fast doubling."""
     validate_fibonacci_input(n)
     if n == 0:
         return 0
     if n == 1:
         return 1
 
-    # Skip the "0b1" at the start.
     bin_n = bin(n)[3:]
-
-    # Start at F(1)=1, F(2)=1. Current k=1.
     a, b = 1, 1
 
     for bit in bin_n:
-        # c = F(2k+1)
-        # d = F(2k)
         c = a * a + b * b
         d = a * ((b << 1) - a)
 
         if bit == "0":
-            # Next state: k -> 2k. Pair: (F(2k), F(2k+1))
             a, b = d, c
         else:
-            # Next state: k -> 2k+1. Pair: (F(2k+1), F(2k+2))
-            # F(2k+2) = F(2k) + F(2k+1) = d + c
             a, b = c, d + c
 
     return a
 
 
 def fibonacci_internet(n: int) -> int:
-    """Compute Fibonacci number using recursive fast doubling.
-
-    Internet-sourced algorithm that computes both F(n) and F(n+1) recursively.
-
-    Args:
-        n: The Fibonacci index.
-
-    Returns:
-        The n-th Fibonacci number.
-
-    Time Complexity: O(log n * M(log n)) where M is big-int multiplication.
-    Space Complexity: O(log^2 n) for recursion stack.
-    """
+    """Return the n-th Fibonacci number via recursive fast doubling."""
     validate_fibonacci_input(n)
 
     def fib_pair(k: int) -> tuple[int, int]:
-        """Returns (F(k), F(k+1))."""
         if k <= 1:
             return (k, 1)
         fh, fh1 = fib_pair(k >> 1)
@@ -302,25 +192,12 @@ def fibonacci_internet(n: int) -> int:
 
 
 def field_ext(n: int) -> int:
-    """Compute Fibonacci number using quadratic field extension method.
-
-    Uses computation in the field Q(sqrt(5)) to compute Fibonacci numbers.
-    Represents numbers as (a + b*sqrt(5)) and performs arithmetic operations.
-
-    Args:
-        n: The Fibonacci index.
-
-    Returns:
-        The n-th Fibonacci number.
-
-    Time Complexity: O(log n * M(log n)) where M is big-int multiplication.
-    Space Complexity: O(log n) for the result.
-    """
+    """Return the n-th Fibonacci number via arithmetic in Q(sqrt(5))."""
     validate_fibonacci_input(n)
     if n <= 1:
         return n
 
-    # (a, b) ~~ a + b*sqrt(5)
+    # (a, b) represents a + b*sqrt(5)
     sa, sb = (1, 1)
     a, b = (1, 1)
 
@@ -340,27 +217,13 @@ def field_ext(n: int) -> int:
 
 
 def fib_numpy_power(n):
-    """Compute Fibonacci number using NumPy matrix exponentiation.
-
-    Uses NumPy for matrix operations with object dtype for arbitrary precision.
-
-    Args:
-        n: The Fibonacci index.
-
-    Returns:
-        The n-th Fibonacci number.
-
-    Note: NumPy overhead may make this slower than pure Python for small-medium n.
-
-    Time Complexity: O(log n * M(log n)) where M is big-int multiplication.
-    Space Complexity: O(log n) for matrices.
-    """
+    """Return the n-th Fibonacci number via NumPy matrix exponentiation."""
     validate_fibonacci_input(n)
     if n == 0:
         return 0
 
-    # Use object dtype to allow for arbitrary precision integers
-    res = np.array([[1, 1], [1, 0]], dtype=object)
+    # Object dtype keeps arbitrary-precision integers.
+    base = np.array([[1, 1], [1, 0]], dtype=object)
 
     def power(a, p):
         res = np.eye(2, dtype=object)
@@ -371,38 +234,20 @@ def fib_numpy_power(n):
             p >>= 1
         return res
 
-    final_matrix = power(res, n - 1)
+    final_matrix = power(base, n - 1)
     return final_matrix[0][0]
 
 
 def fib_squaring_optimized(n):
-    """Compute Fibonacci number using optimized fast doubling via binary squaring.
-
-    Iterates through bits with optimized variable ordering to minimize temporaries.
-
-    Args:
-        n: The Fibonacci index.
-
-    Returns:
-        The n-th Fibonacci number.
-
-    Time Complexity: O(log n * M(log n)) where M is big-int multiplication.
-    Space Complexity: O(log n) for the result.
-    """
+    """Return the n-th Fibonacci number via bitwise fast doubling."""
     validate_fibonacci_input(n)
     if n == 0:
         return 0
 
-    # a = F(k), b = F(k+1)
     a, b = 0, 1
     for bit in bin(n)[2:]:
-        # Use identities:
-        # F(2k) = a * (2b - a)
-        # F(2k+1) = a^2 + b^2
-
         a2 = a * a
         b2 = b * b
-
         f2k = a * ((b << 1) - a)
         f2k1 = a2 + b2
 
@@ -414,36 +259,19 @@ def fib_squaring_optimized(n):
 
 
 def fib_karatsuba_optimized(n):
-    """Compute Fibonacci number using Karatsuba-style fast doubling.
-
-    Pre-calculates bit-length to avoid repeated bin() calls.
-    Iterates bits from MSB to LSB using bit-shift operations.
-
-    Args:
-        n: The Fibonacci index.
-
-    Returns:
-        The n-th Fibonacci number.
-
-    Time Complexity: O(log n * M(log n)) where M is big-int multiplication.
-    Space Complexity: O(log n) for the result.
-    """
+    """Return the n-th Fibonacci number by scanning bits of n from the top."""
     validate_fibonacci_input(n)
     if n == 0:
         return 0
     if n == 1:
         return 1
 
-    # Pre-calculate bit-length to avoid repeated bin() calls
     bits = n.bit_length()
     a, b = 0, 1
 
     for i in range(bits - 1, -1, -1):
-        # F(2k) = a * (2b - a)
-        # F(2k+1) = a^2 + b^2
         a2 = a * a
         b2 = b * b
-
         c = a * ((b << 1) - a)
         d = a2 + b2
 
@@ -455,60 +283,26 @@ def fib_karatsuba_optimized(n):
 
 
 def fib_divided_lucas(n):
-    """Compute Fibonacci number using divided Lucas method.
-
-    Uses Lucas numbers (L_n) to compute Fibonacci via: F_n = (2*L_{n+1} - L_n) / 5
-
-    Args:
-        n: The Fibonacci index.
-
-    Returns:
-        The n-th Fibonacci number.
-
-    Time Complexity: O(log n * M(log n)) where M is big-int multiplication.
-    Space Complexity: O(log n) for the result.
-    """
+    """Return the n-th Fibonacci number using Lucas numbers."""
     validate_fibonacci_input(n)
     if n == 0:
         return 0
     if n == 1:
         return 1
 
-    # We skip the MSB ('0b1...'), so we start the loop effectively at k=1.
-    # Therefore, we must initialize with L(1) and L(2).
-    # L(1) = 1
-    # L(2) = 3
     l_k, l_k1 = 1, 3
-
-    # Since we start at k=1, the parity is Odd.
     k_is_odd = True
-
-    # Skip the "0b1" at the start to process bits after MSB
     bin_n = bin(n)[3:]
 
     for bit in bin_n:
-        # Identity: L(2k) = L(k)^2 - 2*(-1)^k
-        # If k is Odd:  (-1)^k is -1 -> We must ADD 2
-        # If k is Even: (-1)^k is  1 -> We must SUBTRACT 2
         term = 2 if k_is_odd else -2
-
-        # Compute L(2k)
-        lk_sq = l_k * l_k
-        l_2k = lk_sq + term
-
-        # Compute L(2k+1)
-        # Identity: L(2k+1) = L(k)*L(k+1) - (-1)^k
-        # Note: (term // 2) is exactly -(-1)^k
-        lk_lk1 = l_k * l_k1
-        l_2k1 = lk_lk1 + (term // 2)
+        l_2k = l_k * l_k + term
+        l_2k1 = l_k * l_k1 + (term // 2)
 
         if bit == "0":
-            # k -> 2k (Even)
             l_k, l_k1 = l_2k, l_2k1
             k_is_odd = False
         else:
-            # k -> 2k+1 (Odd)
-            # L(2k+2) = L(2k) + L(2k+1)
             l_k, l_k1 = l_2k1, l_2k + l_2k1
             k_is_odd = True
 
@@ -517,17 +311,7 @@ def fib_divided_lucas(n):
 
 
 def benchmark(n):
-    """Benchmark all Fibonacci methods on a single value of n.
-
-    Uses perf_counter for accurate timing and multiple runs for stability.
-    Includes result verification to detect implementation bugs.
-
-    Args:
-        n: The Fibonacci index to compute.
-
-    Returns:
-        Dictionary with timing and memory results for each method.
-    """
+    """Benchmark all Fibonacci methods on a single value of n."""
     print(f"--- Global Benchmark F({n:,}) ---")
 
     methods = [
@@ -557,7 +341,6 @@ def benchmark(n):
             continue
 
         try:
-            # Determine number of runs based on n
             if n < 1000:
                 num_runs = 10
             elif n < 10000:
@@ -573,12 +356,11 @@ def benchmark(n):
 
             for _ in range(num_runs):
                 start = time.perf_counter()
-                res, mem_before, mem_used = measure_memory(func, n)
+                res, _, mem_used = measure_memory(func, n)
                 elapsed = time.perf_counter() - start
                 times.append(elapsed)
                 mem_used_values.append(mem_used)
 
-            # Use median for more robust timing
             elapsed = statistics.median(times)
             mem_used = (
                 statistics.median([m for m in mem_used_values if m is not None])
@@ -607,24 +389,19 @@ def benchmark(n):
             print(f"{name:30} ERROR: {type(e).__name__}: {e}")
             results[name] = {"time": None, "memory": None, "result": None}
 
-    # Calculate and display result info
     try:
         if reference_result is not None:
             digits = int(reference_result.bit_length() * 0.30102999566) + 1
             print(f"\nResult contains approx {digits:,} digits.")
-    except:
+    except Exception:
         pass
 
     return results
 
 
 def benchmark_scaling(test_values=None):
-    """
-    Benchmark multiple methods across different values of n.
-    Returns data suitable for graphing scaling behavior.
-    """
+    """Benchmark every method across n values for scaling graphs."""
     if test_values is None:
-        # Test at increasingly larger values
         test_values = [100, 1000, 10000, 100000, 1000000, 5000000]
 
     methods = [
@@ -651,7 +428,7 @@ def benchmark_scaling(test_values=None):
         for name, func in methods:
             try:
                 start = time.time()
-                _, mem_before, mem_used = measure_memory(func, n)
+                _, _, mem_used = measure_memory(func, n)
                 elapsed = time.time() - start
                 scaling_data_time[name].append(elapsed)
                 scaling_data_memory[name].append(mem_used)
@@ -684,12 +461,11 @@ def plot_single_benchmark(results):
                 names.append(name)
                 times.append(data["time"])
                 memories.append(data["memory"])
-        else:
-            # Fallback for old format
-            if data is not None:
-                names.append(name)
-                times.append(data)
-                memories.append(None)
+        elif data is not None:
+            # Older result format stored just the elapsed time.
+            names.append(name)
+            times.append(data)
+            memories.append(None)
 
     if not times:
         print("No valid data to plot")
@@ -705,7 +481,6 @@ def plot_single_benchmark(results):
         label="Time",
     )
 
-    # Color the fastest bar differently
     min_idx = times.index(min(times))
     bars[min_idx].set_color("green")
     bars[min_idx].set_alpha(0.8)
@@ -721,8 +496,7 @@ def plot_single_benchmark(results):
     ax1.set_xticklabels(names, rotation=45, ha="right")
     ax1.grid(axis="y", alpha=0.3)
 
-    # Add value labels on bars
-    for i, (bar, time_val) in enumerate(zip(bars, times)):
+    for bar, time_val in zip(bars, times):
         height = bar.get_height()
         ax1.text(
             bar.get_x() + bar.get_width() / 2.0,
@@ -733,10 +507,8 @@ def plot_single_benchmark(results):
             fontsize=9,
         )
 
-    # Add memory usage on secondary axis if available
     if any(m is not None for m in memories):
         ax2 = ax1.twinx()
-        valid_mem = [m if m is not None else 0 for m in memories]
         ax2.set_ylabel("Memory (MB)", fontsize=12, fontweight="bold", color="orange")
         ax2.tick_params(axis="y", labelcolor="orange")
 
@@ -755,7 +527,6 @@ def plot_scaling_benchmark(
     colors = plt.cm.tab20(np.linspace(0, 1, len(method_names)))
 
     for (name, times), color in zip(scaling_data_time.items(), colors):
-        # Filter out None values
         valid_indices = [i for i, t in enumerate(times) if t is not None]
         valid_x = [test_values[i] for i in valid_indices]
         valid_y = [times[i] for i in valid_indices]
@@ -789,21 +560,19 @@ def plot_scaling_benchmark(
 
 def plot_method_comparison(test_values, scaling_data_time, scaling_data_memory):
     """Create subplots for each method showing performance across n values."""
-    method_names = [name for name in scaling_data_time.keys()]
+    method_names = list(scaling_data_time)
     n_methods = len(method_names)
 
-    # Calculate grid layout
     cols = 3
     rows = (n_methods + cols - 1) // cols
 
     fig, axes = plt.subplots(rows, cols, figsize=(16, 4 * rows))
-    axes = axes.flatten()  # Flatten to 1D for easy indexing
+    axes = axes.flatten()
 
     for idx, name in enumerate(method_names):
         ax = axes[idx]
         times = scaling_data_time[name]
 
-        # Filter out None values
         valid_indices = [i for i, t in enumerate(times) if t is not None]
         valid_x = [test_values[i] for i in valid_indices]
         valid_y = [times[i] for i in valid_indices]
@@ -824,7 +593,6 @@ def plot_method_comparison(test_values, scaling_data_time, scaling_data_memory):
             ax.set_ylabel("Time (seconds)", fontsize=10)
             ax.set_title(name, fontsize=11, fontweight="bold")
 
-    # Remove extra subplots
     for idx in range(n_methods, len(axes)):
         fig.delaxes(axes[idx])
 
@@ -842,43 +610,27 @@ def export_results_to_csv(
     method_names,
     n_single,
 ):
-    """Export benchmark results to CSV file with normalized formatting.
-
-    Converts all values to consistent numeric formats to ensure proper parsing.
-    Handles None, 'N/A', and ERROR values consistently.
-
-    Args:
-        results: Single benchmark results dict.
-        scaling_values: List of n values used in scaling benchmark.
-        scaling_data_time: Timing data for each method at each n value.
-        scaling_data_memory: Memory data for each method at each n value.
-        method_names: List of method names.
-        n_single: Single n value used for single benchmark.
-    """
+    """Write single and scaling benchmark results to a timestamped CSV file."""
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     filename = f"fibonacci_benchmark_{timestamp}.csv"
 
     with open(filename, "w", newline="") as csvfile:
         writer = csv.writer(csvfile)
 
-        # Header
         writer.writerow(["Fibonacci Benchmark Results"])
         writer.writerow(["Timestamp", timestamp])
         writer.writerow(["Single n Value", n_single])
         writer.writerow([])
 
-        # Single benchmark results with normalized formatting
         writer.writerow(["Single Benchmark Results (n=" + str(n_single) + ")"])
         writer.writerow(["Method", "Time (s)", "Memory (MB)"])
         for name, data in results.items():
             if isinstance(data, dict):
-                # Normalize time value
                 if data["time"] is not None:
                     time_val = f"{data['time']:.6f}"
                 else:
                     time_val = "ERROR"
 
-                # Normalize memory value - clamp negative to zero
                 if data["memory"] is not None:
                     mem_val = f"{max(0, data['memory']):.2f}"
                 else:
@@ -890,7 +642,6 @@ def export_results_to_csv(
 
         writer.writerow([])
 
-        # Scaling results with normalized formatting
         writer.writerow(["Scaling Benchmark Results"])
         writer.writerow(["n Value"] + method_names)
 
@@ -906,7 +657,6 @@ def export_results_to_csv(
 
         writer.writerow([])
 
-        # Memory scaling results with normalized formatting
         writer.writerow(["Memory Usage Across Scaling"])
         writer.writerow(["n Value"] + method_names)
 
@@ -915,7 +665,6 @@ def export_results_to_csv(
             for method_name in method_names:
                 mem_val = scaling_data_memory[method_name][i]
                 if mem_val is not None:
-                    # Clamp negative values to zero
                     row.append(f"{max(0, mem_val):.2f}")
                 else:
                     row.append("N/A")
@@ -931,25 +680,21 @@ def recommend_algorithm(n, results):
     print("ALGORITHM RECOMMENDATION")
     print("=" * 60)
 
-    # Extract valid times
     valid_results = {}
     for name, data in results.items():
         if isinstance(data, dict):
             if data["time"] is not None:
                 valid_results[name] = data["time"]
-        else:
-            if data is not None:
-                valid_results[name] = data
+        elif data is not None:
+            valid_results[name] = data
 
     if not valid_results:
         print("No valid results for recommendation.")
         return None
 
-    # Find fastest
     fastest = min(valid_results, key=valid_results.get)
     fastest_time = valid_results[fastest]
 
-    # Find most memory efficient
     memory_results = {}
     for name, data in results.items():
         if isinstance(data, dict):
@@ -965,7 +710,6 @@ def recommend_algorithm(n, results):
     print(f"  Time: {fastest_time:.6f}s")
     print(f"  Most Memory Efficient: {most_efficient}")
 
-    # General recommendations
     print("\nGeneral Recommendations:")
     if n < 1000:
         print("  - For small n: Any method works well, choose based on clarity")
@@ -993,13 +737,11 @@ def generate_all_benchmarks(n_single=10000000, scaling_values=None):
     else:
         print("Memory tracking: DISABLED (install psutil for memory profiling)")
 
-    # Single benchmark
     print("\n1. Single Value Benchmark")
     print("-" * 60)
     results = benchmark(n_single)
     plot_single_benchmark(results)
 
-    # Scaling benchmark
     print("\n2. Scaling Benchmark")
     print("-" * 60)
     if scaling_values is None:
@@ -1012,7 +754,6 @@ def generate_all_benchmarks(n_single=10000000, scaling_values=None):
     )
     plot_method_comparison(test_values, scaling_data_time, scaling_data_memory)
 
-    # Export results to CSV
     print("\n3. Exporting Results")
     print("-" * 60)
     export_results_to_csv(
@@ -1024,7 +765,6 @@ def generate_all_benchmarks(n_single=10000000, scaling_values=None):
         n_single,
     )
 
-    # Recommend algorithm
     recommend_algorithm(n_single, results)
 
     print("\n" + "=" * 60)
@@ -1033,5 +773,4 @@ def generate_all_benchmarks(n_single=10000000, scaling_values=None):
 
 
 if __name__ == "__main__":
-    # Run comprehensive benchmarks with graphs
     generate_all_benchmarks(n_single=50_000_000, scaling_values=[1])
